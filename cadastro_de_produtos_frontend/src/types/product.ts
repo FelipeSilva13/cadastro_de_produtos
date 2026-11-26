@@ -7,6 +7,7 @@ export interface Product {
   category: string;
   stock: number;
   imageUrl?: string;
+  codigoBarras?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -19,5 +20,6 @@ export interface ProductFormData {
   category: string;
   stock: number;
   imageUrl?: string;
+  codigoBarras?: string;
   imageFile?: FileList | File | null;
 }

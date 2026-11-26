@@ -1,18 +1,78 @@
-import { ArrowLeft, Save, Users } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Mail, MapPin, Phone, Search, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { apiPost } from '../api/api';
+import { apiGet } from '../api/api';
 import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import type { Customer } from '../types/sales';
+import { isSale, money } from '../lib/format';
+import type { Customer, Order } from '../types/sales';
 
-const blank = { nome: '', documento: '', email: '', telefone: '', rua: '', numero: '', complemento: '', cidade: '', uf: '', cep: '' };
 export function Customers() {
-  const [form, setForm] = useState(blank); const [saving, setSaving] = useState(false); const navigate = useNavigate();
-  const set = (field: keyof typeof blank) => (event: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [field]: event.target.value });
-  const submit = async (event: React.FormEvent) => { event.preventDefault(); setSaving(true); try { const endereco = `${form.rua}, ${form.numero}${form.complemento ? ` - ${form.complemento}` : ''}, ${form.cidade}/${form.uf} - CEP ${form.cep}`; await apiPost<Customer>('/clientes', { nome: form.nome, email: form.email, telefone: form.telefone, endereco }); toast.success('Cliente cadastrado com sucesso.'); navigate('/vendas'); } catch { toast.error('Nao foi possivel cadastrar o cliente.'); } finally { setSaving(false); } };
-  return <div className="min-h-screen bg-[#f8fafc]"><PageHeader title="" actionButton={<Button asChild variant="outline"><Link to="/">Produtos</Link></Button>} /><main className="mx-auto max-w-[1120px] px-5 py-8"><button onClick={() => navigate(-1)} className="mb-5 flex items-center gap-2 font-medium"><ArrowLeft className="h-4 w-4" />Voltar</button><h1 className="mb-7 flex items-center gap-3 text-3xl font-extrabold"><Users className="h-8 w-8" />Novo Cliente</h1><form onSubmit={submit} className="space-y-7"><section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><h2 className="mb-6 text-xl font-bold">Dados Pessoais</h2><div className="grid gap-5 md:grid-cols-2"><div className="md:col-span-2"><Label>Nome completo / Razão Social *</Label><Input required value={form.nome} onChange={set('nome')} placeholder="João Silva" className="mt-2 h-11 bg-slate-100" /></div><div><Label>Tipo de Documento *</Label><select className="mt-2 h-11 w-full rounded-md bg-slate-100 px-3" defaultValue="CPF"><option>CPF</option><option>CNPJ</option></select></div><div><Label>CPF *</Label><Input required value={form.documento} onChange={set('documento')} placeholder="000.000.000-00" className="mt-2 h-11 bg-slate-100" /></div></div></section><section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><h2 className="mb-6 text-xl font-bold">Dados de Contato</h2><div className="grid gap-5 md:grid-cols-2"><div><Label>E-mail *</Label><Input required type="email" value={form.email} onChange={set('email')} placeholder="joao@email.com" className="mt-2 h-11 bg-slate-100" /></div><div><Label>Telefone *</Label><Input required value={form.telefone} onChange={set('telefone')} placeholder="(11) 99999-9999" className="mt-2 h-11 bg-slate-100" /></div></div></section><section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><h2 className="mb-6 text-xl font-bold">Endereço</h2><div className="grid gap-5 md:grid-cols-6"><div className="md:col-span-4"><Label>Rua / Avenida *</Label><Input required value={form.rua} onChange={set('rua')} placeholder="Rua das Flores" className="mt-2 h-11 bg-slate-100" /></div><div className="md:col-span-2"><Label>Número *</Label><Input required value={form.numero} onChange={set('numero')} placeholder="123" className="mt-2 h-11 bg-slate-100" /></div><div className="md:col-span-6"><Label>Complemento</Label><Input value={form.complemento} onChange={set('complemento')} placeholder="Apto 01, Bloco B" className="mt-2 h-11 bg-slate-100" /></div><div className="md:col-span-3"><Label>Cidade *</Label><Input required value={form.cidade} onChange={set('cidade')} placeholder="São Paulo" className="mt-2 h-11 bg-slate-100" /></div><div><Label>UF *</Label><Input required maxLength={2} value={form.uf} onChange={set('uf')} placeholder="SP" className="mt-2 h-11 bg-slate-100" /></div><div className="md:col-span-2"><Label>CEP *</Label><Input required value={form.cep} onChange={set('cep')} placeholder="00000-000" className="mt-2 h-11 bg-slate-100" /></div></div></section><div className="flex gap-3"><Button type="submit" disabled={saving} className="bg-slate-950"><Save className="mr-2 h-4 w-4" />{saving ? 'Salvando...' : 'Salvar Cliente'}</Button><Button type="button" variant="outline" onClick={() => navigate(-1)}>Cancelar</Button></div></form></main></div>;
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([apiGet<Customer[]>('/clientes'), apiGet<Order[]>('/pedidos')])
+      .then(([c, o]) => { setCustomers(c); setOrders(o); })
+      .catch(() => toast.error('Não foi possível carregar os clientes.'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const stats = useMemo(() => {
+    const map = new Map<number, { pedidos: number; gasto: number }>();
+    for (const order of orders) {
+      const entry = map.get(order.clienteId) ?? { pedidos: 0, gasto: 0 };
+      entry.pedidos += 1;
+      if (isSale(order.status)) entry.gasto += order.total;
+      map.set(order.clienteId, entry);
+    }
+    return map;
+  }, [orders]);
+
+  const filtered = customers.filter((c) => {
+    const term = search.toLowerCase();
+    return !term || c.nome.toLowerCase().includes(term) || c.email.toLowerCase().includes(term) || (c.telefone ?? '').includes(term);
+  });
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc]">
+      <PageHeader title="Clientes" subtitle={`${customers.length} clientes cadastrados`} actionButton={<Button asChild className="bg-slate-950"><Link to="/clientes/novo">＋ Novo cliente</Link></Button>} />
+      <main className="mx-auto max-w-[1440px] px-5 pb-10 sm:px-8">
+        <label className="relative mb-6 block max-w-md">
+          <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome, e-mail ou telefone" className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3" />
+        </label>
+
+        {!loading && filtered.length === 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+            <Users className="mx-auto mb-3 h-12 w-12 text-slate-300" />
+            <p className="text-slate-600">{search ? 'Nenhum cliente encontrado.' : 'Nenhum cliente cadastrado ainda.'}</p>
+          </div>
+        )}
+
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((customer) => {
+            const s = stats.get(customer.id) ?? { pedidos: 0, gasto: 0 };
+            return (
+              <Link key={customer.id} to={`/clientes/${customer.id}`} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-slate-400">
+                <h2 className="text-lg font-bold text-slate-950">{customer.nome}</h2>
+                <div className="mt-3 space-y-1 text-sm text-slate-600">
+                  <p className="flex items-center gap-2"><Mail className="h-4 w-4" />{customer.email}</p>
+                  {customer.telefone && <p className="flex items-center gap-2"><Phone className="h-4 w-4" />{customer.telefone}</p>}
+                  {customer.endereco && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" /><span className="truncate">{customer.endereco}</span></p>}
+                </div>
+                <div className="mt-4 flex justify-between border-t pt-4 text-sm">
+                  <span className="text-slate-500">{s.pedidos} {s.pedidos === 1 ? 'pedido' : 'pedidos'}</span>
+                  <span className="font-semibold tabular-nums">{money(s.gasto)}</span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </main>
+    </div>
+  );
 }

@@ -54,6 +54,7 @@ export function ProductForm({
       category: '',
       stock: 0,
       imageUrl: '',
+      codigoBarras: '',
     },
   });
 
@@ -114,6 +115,29 @@ export function ProductForm({
               className="border-slate-300 bg-slate-50 focus:bg-white"
             />
             {errors.numero && <p className="text-sm text-red-600 font-medium">{errors.numero.message}</p>}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="codigoBarras" className="text-slate-700 font-medium">
+              Código de barras (EAN/GTIN)
+            </Label>
+            <Input
+              id="codigoBarras"
+              inputMode="numeric"
+              autoComplete="off"
+              {...register('codigoBarras', {
+                maxLength: { value: 50, message: 'Máximo de 50 caracteres' },
+                setValueAs: (value: string) => (value ?? '').trim(),
+              })}
+              onKeyDown={(event) => {
+                // O leitor de código de barras envia Enter ao final da leitura: não submeter o formulário.
+                if (event.key === 'Enter') event.preventDefault();
+              }}
+              placeholder="Clique aqui e passe o produto no leitor"
+              className="border-slate-300 bg-slate-50 focus:bg-white font-mono"
+            />
+            {errors.codigoBarras && <p className="text-sm text-red-600 font-medium">{errors.codigoBarras.message}</p>}
+            <p className="text-sm text-slate-500">Usado pelo PDV para localizar o produto ao passar no leitor.</p>
           </div>
 
           {/* Nome */}

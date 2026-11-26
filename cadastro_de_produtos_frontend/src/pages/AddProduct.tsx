@@ -8,7 +8,7 @@ export function AddProduct() {
   const navigate = useNavigate();
   const { handleSubmit, isLoading } = useProductForm({
     onSuccess: () => {
-      navigate('/');
+      navigate('/produtos');
     },
   });
 
@@ -17,7 +17,7 @@ export function AddProduct() {
   };
 
   const handleCancel = () => {
-    navigate('/');
+    navigate('/produtos');
   };
 
   return (
@@ -26,7 +26,7 @@ export function AddProduct() {
       <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white shadow-lg">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <button
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/produtos')}
             disabled={isLoading}
             className="flex items-center gap-2 text-slate-300 hover:text-white mb-6 transition-colors disabled:opacity-50"
           >

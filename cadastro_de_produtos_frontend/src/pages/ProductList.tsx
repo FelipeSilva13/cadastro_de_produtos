@@ -43,10 +43,10 @@ export function ProductList() {
   return (
     <div className="min-h-screen bg-transparent">
       <PageHeader
-        title="Cadastro de Produtos"
+        title="Produtos"
         subtitle="Gerencie seu catálogo de produtos"
         actionButton={
-          <div className="flex gap-3"><Button asChild variant="outline" size="lg" className="h-14 rounded-2xl"><Link to="/vendas">Vendas</Link></Button><Button
+          <div className="flex gap-3"><Button asChild variant="outline" size="lg" className="h-14 rounded-2xl"><Link to="/estoque">Controle de estoque</Link></Button><Button
             asChild
             size="lg"
             disabled={loading}

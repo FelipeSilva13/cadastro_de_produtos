@@ -18,7 +18,7 @@ export function EditProduct() {
   const [loadFailed, setLoadFailed] = useState(false);
   const { handleSubmit, isLoading } = useProductForm({
     onSuccess: () => {
-      navigate('/');
+      navigate('/produtos');
     },
   });
 
@@ -86,7 +86,7 @@ export function EditProduct() {
             Produto nao encontrado
           </h2>
           <Button
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/produtos')}
             className="bg-red-600 hover:bg-red-700"
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -104,7 +104,7 @@ export function EditProduct() {
   };
 
   const handleCancel = () => {
-    navigate('/');
+    navigate('/produtos');
   };
 
   return (
@@ -112,7 +112,7 @@ export function EditProduct() {
       <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white shadow-lg">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <button
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/produtos')}
             disabled={isLoading}
             className="flex items-center gap-2 text-slate-300 hover:text-white mb-6 transition-colors disabled:opacity-50"
           >
@@ -143,6 +143,7 @@ export function EditProduct() {
             category: product.category,
             stock: product.stock,
             imageUrl: product.imageUrl,
+            codigoBarras: product.codigoBarras ?? '',
           }}
           onSubmit={onSubmit}
           submitLabel={isLoading ? 'Salvando...' : 'Salvar Alteracoes'}
