@@ -53,6 +53,61 @@ export interface Order {
   status: OrderStatus;
   itens: OrderItem[];
   pagamento?: Payment | null;
+  operadorId?: number | null;
+  operadorNome?: string | null;
+  numeroCaixa?: number | null;
+}
+
+/** Relatório de fechamento: vendas do PDV por operador. */
+export interface CashReportSale {
+  pedidoId: number;
+  numeroCaixa: number | null;
+  pagoEm: string;
+  clienteNome: string;
+  formaPagamento: PaymentMethod;
+  desconto: number;
+  total: number;
+}
+
+export interface CashReportOperator {
+  operadorId: number;
+  operadorNome: string;
+  caixas: number[];
+  quantidadeVendas: number;
+  total: number;
+  totalPorForma: Record<PaymentMethod, number>;
+  vendas: CashReportSale[];
+}
+
+export interface CashReport {
+  inicio: string;
+  fim: string;
+  numeroCaixa: number | null;
+  operadores: CashReportOperator[];
+  quantidadeVendas: number;
+  totalDescontos: number;
+  totalGeral: number;
+  totalPorForma: Record<PaymentMethod, number>;
+}
+
+/** Usuário do caixa (PDV). */
+export type UserRole = 'ADMIN' | 'OPERADOR';
+
+export interface Operator {
+  id: number;
+  nome: string;
+  login: string;
+  ativo: boolean;
+  perfil: UserRole;
+  createdAt: string;
+}
+
+export interface OperatorFormData {
+  nome: string;
+  login: string;
+  senha: string;
+  ativo: boolean;
+  perfil: UserRole;
 }
 
 export type StockMovementType = 'ENTRADA' | 'SAIDA' | 'AJUSTE';

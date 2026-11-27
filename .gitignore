@@ -1,0 +1,45 @@
+# ============================================================
+#  SysVendas - arquivos que NAO devem ir para o GitHub
+# ============================================================
+
+# --- Segredos / variaveis de ambiente -----------------------
+# Senhas do admin, segredo do JWT, URLs locais...
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# --- Build do backend (Maven) --------------------------------
+target/
+**/target/
+${project.build.directory}/
+**/${project.build.directory}/
+HELP.md
+
+# --- Build / dependencias do frontend ------------------------
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# --- Imagens enviadas pelos usuarios -------------------------
+uploads/
+**/uploads/
+
+# --- Logs -----------------------------------------------------
+logs/
+*.log
+
+# --- IDEs e ferramentas locais -------------------------------
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+.agents/
+.DS_Store
+Thumbs.db

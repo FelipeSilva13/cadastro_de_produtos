@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestConfig } from 'axios';
+import { getToken, SESSION_EXPIRED_EVENT } from '../lib/auth';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -24,6 +25,21 @@ export class ApiError extends Error {
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
+});
+
+// Toda requisição leva o token do usuário logado.
+api.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// 401 = token expirado/inválido ou usuário desativado: a aplicação volta para o login.
+api.interceptors.response.use(undefined, (error) => {
+  if (axios.isAxiosError(error) && error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  return Promise.reject(error);
 });
 
 export async function apiUpload<T>(

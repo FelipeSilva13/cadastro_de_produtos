@@ -33,6 +33,41 @@ export interface VendaPdvResponse {
   pedido: import('../types/sales').Order;
   valorRecebido: number;
   troco: number;
+  finalizado: boolean;
+  mensagem: string;
+}
+
+export interface FinalizacaoVenda {
+  pedidoId: number;
+  status: import('../types/sales').OrderStatus;
+  finalizado: boolean;
+  mensagem: string;
+}
+
+const OPERADOR_KEY = 'sysvendas-pdv-operador';
+const CAIXA_KEY = 'sysvendas-pdv-numero-caixa';
+
+/** Número do caixa (terminal) desta máquina; fica salvo no navegador do computador do caixa. */
+export function readCaixaNumber(): number {
+  const n = Number(localStorage.getItem(CAIXA_KEY));
+  return Number.isInteger(n) && n >= 1 && n <= 99 ? n : 1;
+}
+
+export function saveCaixaNumber(numero: number) {
+  localStorage.setItem(CAIXA_KEY, String(numero));
+}
+
+export const caixaLabel = (numero?: number | null) => (numero ? `Caixa ${String(numero).padStart(2, '0')}` : '—');
+
+/** Id do usuário que abriu (confirmou a senha) o caixa nesta aba. */
+export function readCaixaSession(): number | null {
+  const id = Number(sessionStorage.getItem(OPERADOR_KEY));
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export function saveCaixaSession(usuarioId: number | null) {
+  if (usuarioId) sessionStorage.setItem(OPERADOR_KEY, String(usuarioId));
+  else sessionStorage.removeItem(OPERADOR_KEY);
 }
 
 const CHANNEL_NAME = 'sysvendas-pdv';

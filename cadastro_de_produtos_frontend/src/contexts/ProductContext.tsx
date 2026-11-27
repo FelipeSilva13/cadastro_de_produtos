@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ApiError, apiCall, apiDelete, apiGet, apiPost, apiPut } from '../api/api';
 import type { Product, ProductFormData } from '../types/product';
+import { useAuth } from './AuthContext';
 
 interface ProductContextType {
   products: Product[];
@@ -41,9 +42,16 @@ export function ProductProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+
   useEffect(() => {
+    if (userId === null) {
+      setProducts([]);
+      return;
+    }
     fetchProducts();
-  }, [fetchProducts]);
+  }, [fetchProducts, userId]);
 
   const createProductFormData = (productData: ProductFormData) => {
     const { imageFile, ...payload } = productData;

@@ -33,6 +33,13 @@ services:
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: felipe87
       APP_CORS_ALLOWED_ORIGINS: http://localhost:3002,http://localhost:5175,http://localhost:4175
+      # Login: defina estes valores num arquivo .env ao lado deste compose (nao versionar).
+      # APP_JWT_SECRET: texto aleatorio com 32+ caracteres (sem ele, todos saem a cada reinicio).
+      # APP_ADMIN_SENHA: senha do usuario "admin" criado na primeira execucao
+      #                  (sem ela, uma senha temporaria aparece no log do backend).
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-}
+      APP_ADMIN_LOGIN: ${APP_ADMIN_LOGIN:-admin}
+      APP_ADMIN_SENHA: ${APP_ADMIN_SENHA:-}
 
     ports:
      - "8084:8084"

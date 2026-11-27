@@ -1,27 +1,35 @@
 import {
-  Banknote, CreditCard, LogOut, Monitor, Package, Percent, Printer, QrCode, ScanBarcode, Search, ShoppingBasket, Trash2, User, X,
+  Banknote, BadgeCheck, CreditCard, LogOut, Monitor, RefreshCw, TriangleAlert, Package, Percent, Printer, QrCode, ScanBarcode, Search, ShoppingBasket, Trash2, User, X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { PdvLogin } from '../components/PdvLogin';
+import { useAuth } from '../contexts/AuthContext';
+import { isAdmin } from '../lib/auth';
 import { ApiError, apiGet, apiPost } from '../api/api';
 import { ProductThumb } from '../components/ProductThumb';
 import { useProducts } from '../contexts/ProductContext';
 import { errorMessage, formatDateTime, money, orderCode, PAYMENT_LABEL } from '../lib/format';
 import {
-  beep, buildProductIndex, cashSuggestions, openPdvChannel, parseScan,
-  type PdvItem, type PdvSnapshot, type VendaPdvResponse,
+  beep, buildProductIndex, caixaLabel, cashSuggestions, openPdvChannel, parseScan, readCaixaNumber, readCaixaSession,
+  saveCaixaNumber, saveCaixaSession,
+  type FinalizacaoVenda, type PdvItem, type PdvSnapshot, type VendaPdvResponse,
 } from '../lib/pdv';
 import type { Product } from '../types/product';
-import type { Customer, PaymentMethod } from '../types/sales';
+import type { Customer, Operator, PaymentMethod } from '../types/sales';
 
 const CART_KEY = 'sysvendas-pdv-carrinho';
 
-type Modal = null | 'pagamento' | 'quantidade' | 'desconto' | 'busca' | 'cliente' | 'cancelar';
+type Modal = null | 'pagamento' | 'quantidade' | 'desconto' | 'busca' | 'cliente' | 'cancelar' | 'sair';
+
+/** Para onde vai o operador ao encerrar a sessão: tela de login do caixa ou início do sistema. */
+type SaidaDestino = 'login' | 'inicio';
 
 interface SavedCart { itens: PdvItem[]; desconto: number; cliente: Customer | null }
 
-interface VendaConcluida { venda: VendaPdvResponse; itens: PdvItem[]; subtotal: number }
+interface VendaConcluida { venda: VendaPdvResponse; itens: PdvItem[]; subtotal: number; confirmacao: FinalizacaoVenda }
 
 const sameId = (a: unknown, b: unknown) => a != null && b != null && String(a) === String(b);
 
@@ -64,6 +72,13 @@ export function Pdv() {
   const [recebido, setRecebido] = useState('');
   const [finalizando, setFinalizando] = useState(false);
   const [concluida, setConcluida] = useState<VendaConcluida | null>(null);
+  const { user, logout } = useAuth();
+  const [caixaUsuarioId, setCaixaUsuarioId] = useState<number | null>(readCaixaSession);
+  /** O caixa só fica aberto para o usuário logado que confirmou a senha nesta aba. */
+  const operador = user && caixaUsuarioId === user.id ? user : null;
+  const [numeroCaixa, setNumeroCaixa] = useState(readCaixaNumber);
+  const [saidaDestino, setSaidaDestino] = useState<SaidaDestino>('login');
+  const navigate = useNavigate();
 
   const inputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<Modal>(null);
@@ -235,14 +250,22 @@ export function Pdv() {
     setFinalizando(true);
     try {
       const venda = await apiPost<VendaPdvResponse>('/pdv/vendas', {
+        numeroCaixa,
         clienteId: cliente?.id ?? null,
         itens: itens.map((i) => ({ produtoId: i.productId, quantidade: i.quantidade, precoUnitario: i.precoUnitario })),
         desconto: descontoEf,
         formaPagamento: forma,
         valorRecebido: valor,
       });
-      beep('fim');
-      setConcluida({ venda, itens, subtotal });
+      const confirmacao = await verificarFinalizacao(venda);
+      if (confirmacao.finalizado) {
+        beep('fim');
+        toast.success(confirmacao.mensagem, { description: `Total ${money(venda.pedido.total)}${venda.troco > 0 ? ` · troco ${money(venda.troco)}` : ''}` });
+      } else {
+        beep('erro');
+        toast.warning(confirmacao.mensagem, { description: 'Confira o pedido na tela de Pedidos.' });
+      }
+      setConcluida({ venda, itens, subtotal, confirmacao });
       setItens([]);
       setDesconto(0);
       setCliente(null);
@@ -258,9 +281,68 @@ export function Pdv() {
     }
   };
 
+  /** Depois de gravar, confere no servidor se o pedido ficou realmente finalizado. */
+  const verificarFinalizacao = async (venda: VendaPdvResponse): Promise<FinalizacaoVenda> => {
+    try {
+      return await apiGet<FinalizacaoVenda>(`/pdv/vendas/${venda.pedido.id}/finalizacao`);
+    } catch {
+      return {
+        pedidoId: venda.pedido.id,
+        status: venda.pedido.status,
+        finalizado: venda.finalizado,
+        mensagem: venda.finalizado
+          ? `${venda.mensagem} (não foi possível reconferir agora)`
+          : `Não foi possível confirmar a finalização do pedido ${orderCode(venda.pedido.id)}`,
+      };
+    }
+  };
+
+  const entrar = (op: Operator, caixa: number) => {
+    saveCaixaNumber(caixa);
+    setNumeroCaixa(caixa);
+    saveCaixaSession(op.id);
+    setCaixaUsuarioId(op.id);
+    setFeedback(null);
+    toast.success(`${caixaLabel(caixa)} aberto por ${op.nome}`);
+  };
+
+  /** Encerra a sessão do operador (cancelando a venda aberta, se houver). */
+  const encerrarSessao = (destino: SaidaDestino) => {
+    setItens([]);
+    setDesconto(0);
+    setCliente(null);
+    setSelectedId(null);
+    setLastId(null);
+    setScan('');
+    setFeedback(null);
+    setConcluida(null);
+    setModal(null);
+    saveCaixaSession(null);
+    setCaixaUsuarioId(null);
+    if (destino === 'login') {
+      logout(); // trocar operador: o próximo entra com o próprio usuário e senha
+    } else if (isAdmin(user)) {
+      navigate('/'); // administrador volta ao painel, ainda logado
+    } else {
+      logout();
+      navigate('/login');
+    }
+  };
+
+  /** "Sair" e "Trocar operador": com venda aberta, pede confirmação antes. */
+  const sairDoCaixa = (destino: SaidaDestino) => {
+    if (itens.length) {
+      setSaidaDestino(destino);
+      setModal('sair');
+      return;
+    }
+    encerrarSessao(destino);
+  };
+
   // --- Atalhos de teclado ----------------------------------------------------
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandler.current = (e: KeyboardEvent) => {
+    if (!operador) return;
     if (e.key === 'F9') { e.preventDefault(); abrirTelaCliente(); return; }
     if (modal) {
       if (e.key === 'Escape') { e.preventDefault(); setModal(null); }
@@ -304,6 +386,8 @@ export function Pdv() {
   };
 
   // --- Render ------------------------------------------------------------------
+  if (!operador) return <PdvLogin key={user?.id ?? 'anon'} onLogin={entrar} loginAtual={user?.login} />;
+
   return (
     <>
       <div className="flex h-screen flex-col bg-slate-950 text-slate-100 print:hidden">
@@ -311,6 +395,7 @@ export function Pdv() {
           <div className="flex items-center gap-2 font-bold">
             <span className="grid h-8 w-8 place-items-center rounded-md bg-blue-600"><ShoppingBasket className="h-4 w-4" /></span>
             <span className="text-lg">SysVendas · PDV</span>
+            <span className="whitespace-nowrap rounded-md bg-blue-600/25 px-2 py-0.5 font-mono text-sm text-blue-200">{caixaLabel(numeroCaixa)}</span>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${itens.length ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
             {itens.length ? 'Venda em andamento' : 'Caixa livre'}
@@ -319,13 +404,19 @@ export function Pdv() {
             <User className="h-4 w-4" />{cliente?.nome ?? 'Consumidor final'}<kbd className="kbd">F8</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
+            <span className="flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-1.5 text-sm" title={`Login: ${operador.login}`}>
+              <BadgeCheck className="h-4 w-4 text-emerald-400" />Operador: <strong>{operador.nome}</strong>
+            </span>
+            <button onClick={() => sairDoCaixa('login')} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
+              <RefreshCw className="h-4 w-4" />Trocar operador
+            </button>
             <Clock />
             <button onClick={abrirTelaCliente} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
               <Monitor className="h-4 w-4" />Tela do cliente<kbd className="kbd">F9</kbd>
             </button>
-            <Link to="/" className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
+            <button onClick={() => sairDoCaixa('inicio')} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
               <LogOut className="h-4 w-4" />Sair
-            </Link>
+            </button>
           </div>
         </header>
 
@@ -563,6 +654,25 @@ export function Pdv() {
         />
       )}
 
+      {modal === 'sair' && (
+        <Dialog title={saidaDestino === 'inicio' ? 'Sair do caixa?' : 'Trocar operador?'} onClose={() => setModal(null)}>
+          <div onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); encerrarSessao(saidaDestino); } }}>
+            <p className="text-slate-300">
+              Há uma venda em andamento com {itens.length} {itens.length === 1 ? 'item' : 'itens'} ({money(total)}).
+              Para {saidaDestino === 'inicio' ? 'sair' : 'trocar de operador'}, ela será cancelada.
+            </p>
+            <div className="mt-5 flex gap-3">
+              <button autoFocus onClick={() => encerrarSessao(saidaDestino)} className="flex-1 rounded-xl bg-rose-600 py-3 font-bold text-white hover:bg-rose-500">
+                Cancelar venda e {saidaDestino === 'inicio' ? 'sair' : 'trocar'} <kbd className="kbd">Enter</kbd>
+              </button>
+              <button onClick={() => setModal(null)} className="flex-1 rounded-xl bg-slate-800 py-3 font-bold hover:bg-slate-700">
+                Voltar à venda <kbd className="kbd">Esc</kbd>
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+
       {modal === 'cancelar' && (
         <Dialog title="Cancelar venda?" onClose={() => setModal(null)}>
           <div onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cancelarVenda(); } }}>
@@ -754,9 +864,14 @@ function CustomerPicker({ current, onPick, onClose }: { current: Customer | null
 
 function VendaFinalizada({ concluida, onNova }: { concluida: VendaConcluida; onNova: () => void }) {
   const { pedido, troco, valorRecebido } = concluida.venda;
+  const { finalizado, mensagem } = concluida.confirmacao;
   return (
     <div className="grid h-full place-items-center p-8 text-center">
       <div>
+        <div role="status" className={`mx-auto mb-6 flex w-fit items-center gap-2 rounded-full px-5 py-2.5 text-lg font-bold ${finalizado ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
+          {finalizado ? <BadgeCheck className="h-6 w-6" /> : <TriangleAlert className="h-6 w-6" />}
+          {mensagem}
+        </div>
         <p className="text-sm font-bold uppercase tracking-widest text-emerald-400">Venda finalizada · {orderCode(pedido.id)}</p>
         <p className="mt-2 text-5xl font-extrabold tabular-nums">{money(pedido.total)}</p>
         <p className="mt-1 text-slate-400">
@@ -792,6 +907,7 @@ function Cupom({ concluida }: { concluida: VendaConcluida }) {
       <p className="text-center">CUPOM NÃO FISCAL</p>
       <p className="text-center">{orderCode(pedido.id)} · {formatDateTime(pedido.pagamento?.pagoEm ?? new Date().toISOString())}</p>
       <p>Cliente: {pedido.clienteNome}</p>
+      {pedido.operadorNome && <p>Operador: {pedido.operadorNome} · {caixaLabel(pedido.numeroCaixa)}</p>}
       <hr className="my-1 border-dashed border-black" />
       {pedido.itens.map((item) => (
         <div key={item.id}>
